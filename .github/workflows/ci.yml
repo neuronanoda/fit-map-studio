@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Run Python unit tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Verify JS FIT Studio encoder & cross-check with Python
+        run: |
+          node -e '
+            const fs = require("fs");
+            const vm = require("vm");
+            const assert = require("assert");
+            const html = fs.readFileSync("index.html", "utf8");
+            const m = html.match(/<script>([\s\S]*?)<\/script>/);
+            assert(m, "script missing");
+            new vm.Script(m[1], { filename: "index.html" });
+            const c = m[1].match(/\/\/ === FIT_CORE_START ===([\s\S]*?)\/\/ === FIT_CORE_END ===/);
+            assert(c, "FIT_CORE missing");
+            const ctx = { TextEncoder, TextDecoder, DataView, Uint8Array, Uint16Array, Date, Math, Map, Set, Array, Number, String, Error, exports: {} };
+            vm.createContext(ctx);
+            vm.runInContext(c[1] + "\nObject.assign(exports,{wgs84ToGcj02,gcj02ToWgs84,haversineM,createOvalTrackSampler,simulateActivity,buildFitUint8Array,decodeFitUint8Array,buildGpxString});", ctx);
+            const [gLat, gLon] = ctx.exports.wgs84ToGcj02(39.9042, 116.4074);
+            const [rLat, rLon] = ctx.exports.gcj02ToWgs84(gLat, gLon);
+            assert(ctx.exports.haversineM(39.9042, 116.4074, rLat, rLon) < 0.01);
+            const sampler = ctx.exports.createOvalTrackSampler(39.9042, 116.4074, 84.39, 36.8, 15, false, 1.5, 42);
+            const cfg = { sport: "running", startTimeMs: Date.parse("2026-01-01T08:00:00Z"), distanceM: 5000, avgSpeedMps: 1000/330, speedVar: 0.06, intervalSec: 1, lapDistM: 1000, hrStart: 88, hrTarget: 152, hrMax: 178, cadence: 170, weightKg: 65, baseAlt: 30, elevAmp: 2.0, gpsJitterM: 0.4, seed: 42 };
+            const pts = ctx.exports.simulateActivity(sampler, cfg);
+            const buf = ctx.exports.buildFitUint8Array(pts, cfg);
+            fs.writeFileSync("/tmp/ci_js_test.fit", buf);
+            const dec = ctx.exports.decodeFitUint8Array(buf);
+            assert.strictEqual(dec.crcOk, true);
+            assert.strictEqual(dec.records.length, pts.length);
+            console.log("JS FIT Studio verification passed:", buf.length, "bytes");
+          '
+          python fit_generator.py --verify /tmp/ci_js_test.fit

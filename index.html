@@ -1,0 +1,1945 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FIT Map Studio — 可视化地图轨迹与 FIT 2.0 生成器</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --panel: #111827;
+      --panel-2: #182235;
+      --border: #263248;
+      --text: #e5eefb;
+      --muted: #93a4be;
+      --accent: #38bdf8;
+      --accent-2: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --radius: 10px;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; height: 100%; overflow: hidden;
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      font-size: 13px;
+    }
+    .app {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      height: 100vh;
+      width: 100vw;
+    }
+    /* Sidebar */
+    .sidebar {
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+    }
+    .brand {
+      padding: 14px 16px 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: linear-gradient(135deg, #0f172a, #172554);
+    }
+    .brand h1 {
+      margin: 0; font-size: 16px; font-weight: 700; letter-spacing: 0.2px;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .badge {
+      font-size: 11px; padding: 2px 7px; border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16); color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      font-weight: 600;
+    }
+    .sidebar-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 14px 18px;
+    }
+    .sidebar-scroll::-webkit-scrollbar { width: 6px; }
+    .sidebar-scroll::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+    .section {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 11px 12px;
+      margin-bottom: 10px;
+    }
+    .section-title {
+      font-size: 12px; font-weight: 700; color: var(--accent);
+      margin: 0 0 9px; display: flex; align-items: center; justify-content: space-between;
+    }
+    .tabs {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+      margin-bottom: 8px;
+    }
+    .tab-btn {
+      padding: 7px 6px; border-radius: 8px;
+      background: #0f172a; border: 1px solid var(--border);
+      color: var(--muted); cursor: pointer; font-weight: 600; font-size: 12px;
+      transition: all .15s;
+    }
+    .tab-btn:hover { border-color: var(--accent); color: var(--text); }
+    .tab-btn.active {
+      background: rgba(56, 189, 248, 0.18);
+      border-color: var(--accent); color: #fff;
+    }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+    .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 7px; }
+    .field:last-child { margin-bottom: 0; }
+    .field label { font-size: 11px; color: var(--muted); display: flex; justify-content: space-between; }
+    .field input, .field select {
+      width: 100%; padding: 6px 8px; border-radius: 7px;
+      background: #0b1220; border: 1px solid var(--border);
+      color: var(--text); font-size: 12px; outline: none;
+    }
+    .field input:focus, .field select:focus { border-color: var(--accent); }
+    .field input[type="range"] { padding: 0; accent-color: var(--accent); }
+    .check-row {
+      display: flex; align-items: center; gap: 8px; margin-top: 4px;
+      font-size: 12px; color: var(--text); cursor: pointer;
+    }
+    .btn-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+    .btn {
+      padding: 7px 10px; border-radius: 8px; border: 1px solid var(--border);
+      background: #0f172a; color: var(--text); cursor: pointer;
+      font-size: 12px; font-weight: 600; transition: all .15s;
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    }
+    .btn:hover { border-color: var(--accent); background: #172554; }
+    .btn.primary {
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      border-color: #38bdf8; color: #fff;
+    }
+    .btn.primary:hover { filter: brightness(1.1); }
+    .btn.success {
+      background: linear-gradient(135deg, #16a34a, #059669);
+      border-color: #4ade80; color: #fff;
+    }
+    .btn.danger { border-color: rgba(239, 68, 68, 0.45); color: #fca5a5; }
+    .btn.danger:hover { background: rgba(239, 68, 68, 0.2); }
+    .btn.sm { padding: 4px 8px; font-size: 11px; }
+    .sidebar-footer {
+      padding: 10px 14px 12px;
+      border-top: 1px solid var(--border);
+      background: #0d1424;
+      display: flex; flex-direction: column; gap: 7px;
+    }
+    .hint {
+      font-size: 11px; color: var(--muted); line-height: 1.45;
+      background: rgba(15, 23, 42, 0.7);
+      border-left: 3px solid var(--accent);
+      padding: 6px 8px; border-radius: 4px;
+    }
+
+    /* Main area: Map + Bottom telemetry dock */
+    .main {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      position: relative;
+      overflow: hidden;
+    }
+    .map-wrap {
+      flex: 1;
+      position: relative;
+      min-height: 260px;
+      background: #09101d;
+    }
+    #map { width: 100%; height: 100%; z-index: 1; }
+    .map-toolbar {
+      position: absolute; top: 12px; left: 54px; right: 12px; z-index: 500;
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; pointer-events: none; flex-wrap: wrap;
+    }
+    .toolbar-group {
+      pointer-events: auto;
+      background: rgba(15, 23, 42, 0.9);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 5px 8px;
+      display: flex; align-items: center; gap: 6px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+    }
+    .toolbar-group input, .toolbar-group select {
+      background: #0b1220; border: 1px solid var(--border); color: var(--text);
+      border-radius: 6px; padding: 4px 7px; font-size: 12px; outline: none;
+    }
+    .coord-pill {
+      position: absolute; bottom: 10px; left: 10px; z-index: 500;
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid var(--border); border-radius: 8px;
+      padding: 5px 10px; font-size: 11px; color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+    .drop-overlay {
+      position: absolute; inset: 0; z-index: 900;
+      background: rgba(2, 132, 199, 0.25);
+      border: 3px dashed var(--accent);
+      display: none; align-items: center; justify-content: center;
+      font-size: 18px; font-weight: 700; color: #fff;
+      backdrop-filter: blur(4px);
+    }
+    .drop-overlay.show { display: flex; }
+
+    /* Telemetry dock */
+    .dock {
+      height: 225px;
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+    }
+    .dock-header {
+      padding: 7px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      flex-wrap: wrap;
+    }
+    .stat-chips { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .chip {
+      background: var(--panel-2); border: 1px solid var(--border);
+      border-radius: 7px; padding: 3px 9px; font-size: 11px;
+      display: inline-flex; align-items: center; gap: 5px;
+    }
+    .chip strong { color: #fff; font-size: 12px; }
+    .dock-body {
+      flex: 1; display: grid; grid-template-columns: 1fr 270px;
+      min-height: 0;
+    }
+    .chart-wrap {
+      position: relative; padding: 6px 12px 6px 12px;
+      display: flex; flex-direction: column; min-width: 0;
+    }
+    #telemetrySvg {
+      width: 100%; height: 100%; display: block;
+      background: #0b1220; border: 1px solid var(--border); border-radius: 8px;
+      cursor: crosshair;
+    }
+    .lap-panel {
+      border-left: 1px solid var(--border);
+      overflow-y: auto;
+      padding: 6px 10px;
+    }
+    .lap-table {
+      width: 100%; border-collapse: collapse; font-size: 11px;
+    }
+    .lap-table th, .lap-table td {
+      padding: 4px 5px; border-bottom: 1px solid #1e293b; text-align: right;
+    }
+    .lap-table th { color: var(--muted); font-weight: 600; position: sticky; top: 0; background: var(--panel); }
+    .lap-table td:first-child, .lap-table th:first-child { text-align: left; }
+
+    /* Custom Leaflet handle icons */
+    .handle-center {
+      width: 18px; height: 18px; border-radius: 50%;
+      background: #38bdf8; border: 3px solid #fff;
+      box-shadow: 0 0 0 3px rgba(56,189,248,0.4), 0 2px 8px rgba(0,0,0,0.6);
+      cursor: move;
+    }
+    .handle-rotate {
+      width: 20px; height: 20px; border-radius: 50%;
+      background: #f59e0b; border: 2px solid #fff;
+      color: #111; font-size: 11px; font-weight: 900;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.6);
+      cursor: grab;
+    }
+    .handle-wp {
+      width: 16px; height: 16px; border-radius: 50%;
+      background: #22c55e; border: 2px solid #fff;
+      color: #052e16; font-size: 9px; font-weight: 800;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 1px 6px rgba(0,0,0,0.6);
+    }
+    .toast {
+      position: fixed; right: 16px; bottom: 240px; z-index: 9999;
+      background: #0f172a; border: 1px solid var(--accent);
+      color: #fff; padding: 9px 14px; border-radius: 9px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+      opacity: 0; transform: translateY(8px); pointer-events: none;
+      transition: all .2s;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .hidden { display: none !important; }
+    .offline-banner {
+      position: absolute; inset: 0; z-index: 400;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      color: var(--muted); gap: 8px; padding: 20px; text-align: center;
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+  <!-- Left Sidebar -->
+  <aside class="sidebar">
+    <div class="brand">
+      <h1>🗺️ FIT Map Studio</h1>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <span class="badge">FIT 2.0</span>
+        <a href="https://github.com/neuronanoda/fit-map-studio" target="_blank" rel="noopener" class="badge" style="text-decoration:none;color:#e5eefb;border-color:var(--border);background:#0f172a;">GitHub ↗</a>
+      </div>
+    </div>
+
+    <div class="sidebar-scroll">
+      <!-- 1. Route Mode -->
+      <div class="section">
+        <div class="section-title">
+          <span>1. 地图路线模式</span>
+          <span id="routeLenLabel" style="color:var(--muted);font-weight:500;">单圈 400.0 m</span>
+        </div>
+        <div class="tabs">
+          <button class="tab-btn active" data-mode="track">🏟️ 操场跑道</button>
+          <button class="tab-btn" data-mode="waypoints">📍 自由描点</button>
+          <button class="tab-btn" data-mode="line">📏 直线/折返</button>
+        </div>
+
+        <!-- Track controls -->
+        <div id="modeTrackPanel">
+          <div class="hint" style="margin-bottom:8px;">
+            点击地图放置操场，拖动<b style="color:#38bdf8;">蓝点</b>移动中心，拖动<b style="color:#f59e0b;">橙点</b>旋转跑道方向以贴合卫星图。
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label>中心纬度 (WGS-84)</label>
+              <input id="trackLat" type="number" step="0.000001" value="39.904200" />
+            </div>
+            <div class="field">
+              <label>中心经度 (WGS-84)</label>
+              <input id="trackLon" type="number" step="0.000001" value="116.407400" />
+            </div>
+          </div>
+          <div class="field">
+            <label><span>直道朝向角 (Heading)</span><span id="headingVal">0°</span></label>
+            <input id="trackHeading" type="range" min="0" max="359" step="1" value="0" />
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label>单侧直道 (m)</label>
+              <input id="trackStraight" type="number" step="0.5" min="10" max="300" value="84.39" />
+            </div>
+            <div class="field">
+              <label>弯道半径 (m)</label>
+              <input id="trackRadius" type="number" step="0.5" min="5" max="150" value="36.80" />
+            </div>
+          </div>
+          <div class="field">
+            <label><span>每圈轨迹差异幅度（道次/切弯/慢漂移）</span><span id="lapVarVal">1.5 m</span></label>
+            <input id="trackLapVar" type="range" min="0" max="4.0" step="0.1" value="1.5" />
+          </div>
+          <label class="check-row">
+            <input id="trackClockwise" type="checkbox" /> 顺时针绕圈（默认标准逆时针）
+          </label>
+        </div>
+
+        <!-- Waypoints controls -->
+        <div id="modeWaypointsPanel" class="hidden">
+          <div class="hint" style="margin-bottom:8px;">
+            <b>左键点击地图</b>添加路径点，<b>拖动绿点</b>微调位置，<b>右键绿点</b>删除该点。也可直接拖入 <code>.fit / .gpx / .json</code> 文件。
+          </div>
+          <div class="grid-2">
+            <label class="check-row"><input id="wpLoop" type="checkbox" checked /> 自动闭环循环</label>
+            <label class="check-row"><input id="wpOutBack" type="checkbox" /> 折返路线</label>
+          </div>
+          <div class="btn-row">
+            <button class="btn sm" id="btnWpUndo">↩ 撤销一点</button>
+            <button class="btn sm" id="btnWpFromTrack">🏟️ 采样当前操场</button>
+            <button class="btn sm danger" id="btnWpClear">🗑 清空</button>
+          </div>
+        </div>
+
+        <!-- Line controls -->
+        <div id="modeLinePanel" class="hidden">
+          <div class="hint" style="margin-bottom:8px;">
+            点击地图设定起点，或拖动<b style="color:#38bdf8;">蓝点</b>与<b style="color:#f59e0b;">橙点</b>调整前进方向。
+          </div>
+          <div class="field">
+            <label><span>前进方位角</span><span id="lineBearingVal">0°</span></label>
+            <input id="lineBearing" type="range" min="0" max="359" step="1" value="0" />
+          </div>
+          <label class="check-row"><input id="lineOutBack" type="checkbox" checked /> 到达中点后折返</label>
+        </div>
+      </div>
+
+      <!-- 2. Activity & Pace -->
+      <div class="section">
+        <div class="section-title">2. 运动与配速参数</div>
+        <div class="grid-2">
+          <div class="field">
+            <label>运动类型</label>
+            <select id="sportType">
+              <option value="running">跑步 (Running)</option>
+              <option value="track_running">操场跑 (Track)</option>
+              <option value="trail_running">越野跑 (Trail)</option>
+              <option value="cycling">骑行 (Cycling)</option>
+              <option value="walking">步行 (Walking)</option>
+              <option value="hiking">徒步 (Hiking)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>开始时间 (本地)</label>
+            <input id="startTime" type="datetime-local" step="1" />
+          </div>
+        </div>
+        <div class="grid-3">
+          <div class="field">
+            <label>总距离 (km)</label>
+            <input id="distanceKm" type="number" step="0.1" min="0.1" max="200" value="5.0" />
+          </div>
+          <div class="field">
+            <label>配速 (分:秒)</label>
+            <input id="paceStr" type="text" value="5:30" placeholder="5:30" />
+          </div>
+          <div class="field">
+            <label>采样间隔(s)</label>
+            <input id="intervalSec" type="number" step="1" min="1" max="30" value="1" />
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label>分段 Lap 距离 (m, 0=整段)</label>
+            <input id="lapDistM" type="number" step="100" min="0" max="50000" value="1000" />
+          </div>
+          <div class="field">
+            <label><span>配速波动幅度</span><span id="varVal">6%</span></label>
+            <input id="speedVar" type="range" min="0" max="20" step="1" value="6" />
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. HR / Cadence / Altitude -->
+      <div class="section">
+        <div class="section-title">3. 心率、步频与海拔</div>
+        <div class="grid-3">
+          <div class="field">
+            <label>起始心率</label>
+            <input id="hrStart" type="number" min="45" max="180" value="88" />
+          </div>
+          <div class="field">
+            <label>稳态心率</label>
+            <input id="hrTarget" type="number" min="60" max="200" value="152" />
+          </div>
+          <div class="field">
+            <label>心率上限</label>
+            <input id="hrMax" type="number" min="80" max="220" value="178" />
+          </div>
+        </div>
+        <div class="grid-3">
+          <div class="field">
+            <label id="cadLabel">步频 (spm)</label>
+            <input id="cadenceVal" type="number" min="40" max="220" value="170" />
+          </div>
+          <div class="field">
+            <label>体重 (kg)</label>
+            <input id="weightKg" type="number" min="30" max="150" value="65" />
+          </div>
+          <div class="field">
+            <label><span>随机种子</span><a href="#" id="btnRandSeed" style="color:var(--accent);text-decoration:none;">🎲 换一组</a></label>
+            <input id="seedVal" type="number" value="42" />
+          </div>
+        </div>
+        <div class="grid-3">
+          <div class="field">
+            <label>基准海拔(m)</label>
+            <input id="baseAlt" type="number" step="1" value="30" />
+          </div>
+          <div class="field">
+            <label>起伏幅度(m)</label>
+            <input id="elevAmp" type="number" step="0.5" min="0" max="500" value="1.5" />
+          </div>
+          <div class="field">
+            <label>GPS 抖动(m)</label>
+            <input id="gpsJitter" type="number" step="0.1" min="0" max="5" value="0.4" />
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. Import / CLI Bridge -->
+      <div class="section">
+        <div class="section-title">4. 导入已有文件 / 联动 Python</div>
+        <div class="btn-row" style="margin-top:0;">
+          <label class="btn sm" style="cursor:pointer;">
+            📂 导入 .fit / .gpx / .json
+            <input id="fileInput" type="file" accept=".fit,.gpx,.json,.csv" class="hidden" />
+          </label>
+          <button class="btn sm" id="btnCopyCli">📋 复制 Python 命令</button>
+          <button class="btn sm" id="btnExportJson">💾 导出路径 JSON</button>
+        </div>
+        <div id="importedInfo" class="hint hidden" style="margin-top:8px;"></div>
+      </div>
+    </div>
+
+    <div class="sidebar-footer">
+      <div class="grid-2">
+        <button class="btn primary" id="btnDownloadFit">⬇ 下载标准 .FIT</button>
+        <button class="btn success" id="btnDownloadGpx">⬇ 下载 .GPX</button>
+      </div>
+      <div style="font-size:11px;color:var(--muted);text-align:center;">
+        标准 FIT 2.0 (manufacturer=255 development) · 导出恒为 WGS-84
+      </div>
+    </div>
+  </aside>
+
+  <!-- Right Main Area -->
+  <main class="main">
+    <div class="map-wrap" id="mapWrap">
+      <div id="map"></div>
+      <div class="offline-banner hidden" id="offlineBanner">
+        <div style="font-size:15px;font-weight:700;color:#e5eefb;">离线模式：未能加载 Leaflet 在线底图库</div>
+        <div>您仍可在左侧调整参数、预览下方心率/配速/海拔曲线并直接生成与下载标准 .FIT 文件。</div>
+      </div>
+
+      <!-- Top Floating Toolbar -->
+      <div class="map-toolbar">
+        <div class="toolbar-group">
+          <span style="font-size:11px;color:var(--muted);">底图:</span>
+          <select id="basemapSelect" title="高德底图使用 GCJ-02 火星坐标，工具会自动与 WGS-84 双向无损纠偏">
+            <option value="gaode_sat">高德卫星图 + 路网 (国内推荐 · 自动纠偏)</option>
+            <option value="gaode_vec">高德矢量图 (国内推荐 · 自动纠偏)</option>
+            <option value="esri_sat">Esri 高清卫星图 (WGS-84)</option>
+            <option value="osm">OpenStreetMap (WGS-84)</option>
+          </select>
+          <span class="badge" id="crsBadge" title="高德地图显示时自动将内部 WGS-84 坐标转换为 GCJ-02，导出仍为标准 WGS-84">显示: GCJ-02 自动对齐</span>
+        </div>
+
+        <div class="toolbar-group">
+          <input id="jumpInput" type="text" placeholder="跳转: 纬度,经度 (如 39.9042,116.4074)" style="width:225px;" />
+          <button class="btn sm" id="btnJump">定位</button>
+          <button class="btn sm" id="btnFitBounds" title="缩放至完整轨迹">居中轨迹</button>
+        </div>
+      </div>
+
+      <div class="coord-pill" id="coordPill">WGS-84: 39.904200, 116.407400</div>
+      <div class="drop-overlay" id="dropOverlay">松开鼠标导入 .FIT / .GPX / .JSON 文件</div>
+    </div>
+
+    <!-- Bottom Telemetry & Lap Dock -->
+    <section class="dock">
+      <div class="dock-header">
+        <div class="stat-chips" id="statChips">
+          <span class="chip">距离 <strong id="stDist">-</strong></span>
+          <span class="chip">用时 <strong id="stTime">-</strong></span>
+          <span class="chip">均速 <strong id="stPace">-</strong></span>
+          <span class="chip">均心率 <strong id="stHr">-</strong></span>
+          <span class="chip">步频 <strong id="stCad">-</strong></span>
+          <span class="chip">爬升 <strong id="stAsc">-</strong></span>
+          <span class="chip">点数 <strong id="stPts">-</strong></span>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <span style="font-size:11px;color:#38bdf8;">━ 速度</span>
+          <span style="font-size:11px;color:#f43f5e;">━ 心率</span>
+          <span style="font-size:11px;color:#22c55e;">━ 海拔</span>
+          <span id="hoverReadout" style="font-size:11px;color:var(--muted);margin-left:8px;">悬停曲线同步定位地图</span>
+        </div>
+      </div>
+      <div class="dock-body">
+        <div class="chart-wrap">
+          <svg id="telemetrySvg" viewBox="0 0 800 155" preserveAspectRatio="none"></svg>
+        </div>
+        <div class="lap-panel">
+          <table class="lap-table">
+            <thead>
+              <tr><th>Lap</th><th>距离</th><th>用时</th><th>配速</th><th>心率</th></tr>
+            </thead>
+            <tbody id="lapTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// === FIT_CORE_START ===
+const FIT_EPOCH_MS = Date.UTC(1989, 11, 31, 0, 0, 0);
+const SEMICIRCLES_PER_DEGREE = Math.pow(2, 31) / 180.0;
+const EARTH_RADIUS_M = 6371000.0;
+
+const CRC_TABLE = new Uint16Array([
+  0x0000, 0xCC01, 0xD801, 0x1400,
+  0xF001, 0x3C00, 0x2800, 0xE401,
+  0xA001, 0x6C00, 0x7800, 0xB401,
+  0x5000, 0x9C01, 0x8801, 0x4400
+]);
+
+const BASE_TYPES = {
+  enum:    { id: 0x00, size: 1, invalid: 0xFF },
+  sint8:   { id: 0x01, size: 1, invalid: 0x7F },
+  uint8:   { id: 0x02, size: 1, invalid: 0xFF },
+  sint16:  { id: 0x83, size: 2, invalid: 0x7FFF },
+  uint16:  { id: 0x84, size: 2, invalid: 0xFFFF },
+  sint32:  { id: 0x85, size: 4, invalid: 0x7FFFFFFF },
+  uint32:  { id: 0x86, size: 4, invalid: 0xFFFFFFFF },
+  string:  { id: 0x07, size: 1, invalid: 0x00 },
+  uint32z: { id: 0x8C, size: 4, invalid: 0x00000000 }
+};
+
+const SPORT_ENUMS = {
+  generic: [0, 0],
+  running: [1, 0],
+  trail_running: [1, 3],
+  track_running: [1, 4],
+  cycling: [2, 0],
+  walking: [11, 0],
+  hiking: [17, 0]
+};
+
+function fitCrc16(bytes, start = 0, end = bytes.length) {
+  let crc = 0;
+  for (let i = start; i < end; i++) {
+    const b = bytes[i];
+    let tmp = CRC_TABLE[crc & 0xF];
+    crc = (crc >>> 4) & 0x0FFF;
+    crc = (crc ^ tmp ^ CRC_TABLE[b & 0xF]) & 0xFFFF;
+    tmp = CRC_TABLE[crc & 0xF];
+    crc = (crc >>> 4) & 0x0FFF;
+    crc = (crc ^ tmp ^ CRC_TABLE[(b >>> 4) & 0xF]) & 0xFFFF;
+  }
+  return crc & 0xFFFF;
+}
+
+// WGS-84 <-> GCJ-02 (火星坐标系无损互转，仅对中国境内坐标生效)
+function outOfChina(lat, lon) {
+  return lon < 72.004 || lon > 137.8347 || lat < 0.8293 || lat > 55.8271;
+}
+function _tLat(x, y) {
+  let r = -100.0 + 2.0 * x + 3.0 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * Math.sqrt(Math.abs(x));
+  r += (20.0 * Math.sin(6.0 * x * Math.PI) + 20.0 * Math.sin(2.0 * x * Math.PI)) * 2.0 / 3.0;
+  r += (20.0 * Math.sin(y * Math.PI) + 40.0 * Math.sin(y / 3.0 * Math.PI)) * 2.0 / 3.0;
+  r += (160.0 * Math.sin(y / 12.0 * Math.PI) + 320.0 * Math.sin(y * Math.PI / 30.0)) * 2.0 / 3.0;
+  return r;
+}
+function _tLon(x, y) {
+  let r = 300.0 + x + 2.0 * y + 0.1 * x * x + 0.1 * x * y + 0.1 * Math.sqrt(Math.abs(x));
+  r += (20.0 * Math.sin(6.0 * x * Math.PI) + 20.0 * Math.sin(2.0 * x * Math.PI)) * 2.0 / 3.0;
+  r += (20.0 * Math.sin(x * Math.PI) + 40.0 * Math.sin(x / 3.0 * Math.PI)) * 2.0 / 3.0;
+  r += (150.0 * Math.sin(x / 12.0 * Math.PI) + 300.0 * Math.sin(x / 30.0 * Math.PI)) * 2.0 / 3.0;
+  return r;
+}
+function wgs84ToGcj02(lat, lon) {
+  if (outOfChina(lat, lon)) return [lat, lon];
+  const a = 6378245.0, ee = 0.00669342162296594323;
+  let dLat = _tLat(lon - 105.0, lat - 35.0);
+  let dLon = _tLon(lon - 105.0, lat - 35.0);
+  const radLat = lat / 180.0 * Math.PI;
+  let magic = Math.sin(radLat);
+  magic = 1 - ee * magic * magic;
+  const sqrtMagic = Math.sqrt(magic);
+  dLat = (dLat * 180.0) / ((a * (1 - ee)) / (magic * sqrtMagic) * Math.PI);
+  dLon = (dLon * 180.0) / (a / sqrtMagic * Math.cos(radLat) * Math.PI);
+  return [lat + dLat, lon + dLon];
+}
+function gcj02ToWgs84(gcjLat, gcjLon) {
+  if (outOfChina(gcjLat, gcjLon)) return [gcjLat, gcjLon];
+  let wLat = gcjLat, wLon = gcjLon;
+  for (let i = 0; i < 6; i++) {
+    const [tLat, tLon] = wgs84ToGcj02(wLat, wLon);
+    wLat += (gcjLat - tLat);
+    wLon += (gcjLon - tLon);
+  }
+  return [wLat, wLon];
+}
+
+// 地理工具
+function haversineM(lat1, lon1, lat2, lon2) {
+  const p1 = lat1 * Math.PI / 180, p2 = lat2 * Math.PI / 180;
+  const dp = (lat2 - lat1) * Math.PI / 180, dl = (lon2 - lon1) * Math.PI / 180;
+  const a = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
+  return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+function enuToLatLon(cLat, cLon, eastM, northM) {
+  const dLat = (northM / EARTH_RADIUS_M) * (180 / Math.PI);
+  const cosLat = Math.max(1e-6, Math.cos(cLat * Math.PI / 180));
+  const dLon = (eastM / (EARTH_RADIUS_M * cosLat)) * (180 / Math.PI);
+  return [cLat + dLat, cLon + dLon];
+}
+function latLonToEnu(cLat, cLon, lat, lon) {
+  const north = (lat - cLat) * (Math.PI / 180) * EARTH_RADIUS_M;
+  const east = (lon - cLon) * (Math.PI / 180) * EARTH_RADIUS_M * Math.cos(cLat * Math.PI / 180);
+  return [east, north];
+}
+
+// 可复现伪随机数生成器（Mulberry32 + Box-Muller 高斯）
+function createRng(seed) {
+  let a = (seed >>> 0) || 1;
+  function rand() {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+  function gauss(mean = 0, std = 1) {
+    const u1 = Math.max(1e-12, rand()), u2 = rand();
+    return mean + std * Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+  }
+  return { rand, gauss };
+}
+
+// 路线采样器（支持操场每圈平滑横向道次微偏 + 慢速二维漂移）
+function createOvalTrackSampler(cLat, cLon, straightM, radiusM, headingDeg, clockwise, lapVarM = 1.5, seed = 42) {
+  const arcM = Math.PI * radiusM;
+  const lapLen = 2 * straightM + 2 * arcM;
+  const hRad = headingDeg * Math.PI / 180;
+  const cosH = Math.cos(hRad), sinH = Math.sin(hRad);
+  const halfSt = straightM / 2;
+  const v = Math.max(0, Number(lapVarM) || 0);
+
+  const knotSpacing = Math.max(20, lapLen / 5);
+  const driftSpacing = Math.max(120, lapLen * 1.35);
+  const rng = createRng(((seed >>> 0) ^ 0x5A17) >>> 0);
+  const latKnots = [];
+  const lapBias = new Map();
+  const driftE = [], driftN = [];
+
+  function ensureKnots(idx) {
+    while (latKnots.length <= idx + 1) {
+      const k = latKnots.length;
+      const lapIdx = Math.floor((k * knotSpacing) / lapLen);
+      if (!lapBias.has(lapIdx)) {
+        lapBias.set(lapIdx, rng.rand() * 0.75 * v);
+      }
+      const val = lapBias.get(lapIdx) + rng.gauss(0, 0.38 * v);
+      latKnots.push(Math.max(-0.22 * v, Math.min(1.35 * v, val)));
+    }
+  }
+  function ensureDrift(idx) {
+    while (driftE.length <= idx + 1) {
+      driftE.push(Math.max(-0.55 * v, Math.min(0.55 * v, rng.gauss(0, 0.28 * v))));
+      driftN.push(Math.max(-0.55 * v, Math.min(0.55 * v, rng.gauss(0, 0.28 * v))));
+    }
+  }
+  function cosInterp(a, b, u) {
+    return a + (b - a) * (0.5 * (1 - Math.cos(Math.PI * u)));
+  }
+
+  function sampleRaw(distM, withVariation) {
+    let s = distM % lapLen;
+    if (s < 0) s += lapLen;
+    let x, y, nx, ny;
+    if (s < straightM) {
+      x = radiusM; y = -halfSt + s; nx = 1; ny = 0;
+    } else if (s < straightM + arcM) {
+      const th = (s - straightM) / radiusM;
+      nx = Math.cos(th); ny = Math.sin(th);
+      x = radiusM * nx; y = halfSt + radiusM * ny;
+    } else if (s < 2 * straightM + arcM) {
+      x = -radiusM; y = halfSt - (s - (straightM + arcM)); nx = -1; ny = 0;
+    } else {
+      const th = (s - (2 * straightM + arcM)) / radiusM;
+      nx = -Math.cos(th); ny = -Math.sin(th);
+      x = radiusM * nx; y = -halfSt + radiusM * ny;
+    }
+    let de = 0, dn = 0;
+    if (withVariation && v > 0) {
+      const d = Math.max(0, distM);
+      const pos = d / knotSpacing;
+      const idx = Math.floor(pos);
+      ensureKnots(idx);
+      const latOff = cosInterp(latKnots[idx], latKnots[idx + 1], pos - idx);
+      x += latOff * nx;
+      y += latOff * ny;
+
+      const dpos = d / driftSpacing;
+      const didx = Math.floor(dpos);
+      ensureDrift(didx);
+      de = cosInterp(driftE[didx], driftE[didx + 1], dpos - didx);
+      dn = cosInterp(driftN[didx], driftN[didx + 1], dpos - didx);
+    }
+    if (clockwise) x = -x;
+    const east = x * cosH + y * sinH + de;
+    const north = -x * sinH + y * cosH + dn;
+    return enuToLatLon(cLat, cLon, east, north);
+  }
+
+  return {
+    lapLengthM: lapLen,
+    hasLapVariation: v > 0,
+    sampleGuide(distM) { return sampleRaw(distM, false); },
+    sample(distM) { return sampleRaw(distM, true); }
+  };
+}
+
+function createPolylineSampler(waypoints, loop, outAndBack) {
+  let pts = waypoints.slice();
+  if (outAndBack && pts.length >= 2) {
+    pts = pts.concat(pts.slice(0, -1).reverse());
+  } else if (loop && pts.length >= 2 && haversineM(pts[0][0], pts[0][1], pts[pts.length - 1][0], pts[pts.length - 1][1]) > 0.5) {
+    pts.push(pts[0]);
+  }
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) {
+    cum.push(cum[i - 1] + haversineM(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]));
+  }
+  const totalLen = cum[cum.length - 1] || 1;
+  const cyclic = loop || outAndBack;
+  return {
+    lapLengthM: totalLen,
+    sample(distM) {
+      const s = cyclic ? (((distM % totalLen) + totalLen) % totalLen) : Math.max(0, Math.min(totalLen, distM));
+      let lo = 0, hi = cum.length - 2;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        if (cum[mid] <= s && s <= cum[mid + 1]) { lo = mid; break; }
+        if (s < cum[mid]) hi = mid - 1; else lo = mid + 1;
+      }
+      const idx = Math.min(lo, pts.length - 2);
+      const d0 = cum[idx], d1 = cum[idx + 1];
+      const frac = d1 > d0 ? (s - d0) / (d1 - d0) : 0;
+      return [
+        pts[idx][0] + (pts[idx + 1][0] - pts[idx][0]) * frac,
+        pts[idx][1] + (pts[idx + 1][1] - pts[idx][1]) * frac
+      ];
+    }
+  };
+}
+
+function createLineSampler(sLat, sLon, bearingDeg, totalDistM, outAndBack) {
+  const rad = bearingDeg * Math.PI / 180;
+  return {
+    lapLengthM: totalDistM,
+    sample(distM) {
+      let s = distM;
+      if (outAndBack) {
+        const half = totalDistM / 2;
+        s = distM <= half ? distM : Math.max(0, totalDistM - distM);
+      }
+      return enuToLatLon(sLat, sLon, s * Math.sin(rad), s * Math.cos(rad));
+    }
+  };
+}
+
+function parsePaceToMps(str) {
+  const cleaned = String(str || "5:30").trim().replace("'", ":").replace('"', "");
+  const parts = cleaned.split(":");
+  if (parts.length !== 2) return 1000 / 330;
+  const sec = parseInt(parts[0], 10) * 60 + parseFloat(parts[1]);
+  return sec > 0 ? (1000 / sec) : (1000 / 330);
+}
+
+function simulateActivity(sampler, cfg) {
+  const rng = createRng(cfg.seed);
+  const estDur = cfg.distanceM / cfg.avgSpeedMps;
+  const stepS = Math.max(1, Math.round(cfg.intervalSec));
+  const totalS = Math.max(stepS, Math.round(estDur));
+  const times = [];
+  for (let t = 0; t < totalS; t += stepS) times.push(t);
+  if (!times.length || times[times.length - 1] < totalS) times.push(totalS);
+
+  const n = times.length;
+  const p1 = rng.rand() * Math.PI * 2, p2 = rng.rand() * Math.PI * 2;
+  const lapRef = sampler.lapLengthM || 400;
+  const estLaps = Math.max(2, Math.ceil(cfg.distanceM / lapRef) + 2);
+  const lapBiases = Array.from({ length: estLaps }, () => rng.gauss(0, 0.45));
+  const rawSpd = [];
+  let drift = 0;
+  for (let i = 0; i < n; i++) {
+    const frac = totalS > 0 ? times[i] / totalS : 0;
+    const lapPos = (frac * cfg.distanceM) / lapRef;
+    const lidx = Math.min(lapBiases.length - 2, Math.floor(lapPos));
+    const lu = lapPos - Math.floor(lapPos);
+    const lBias = lapBiases[lidx] + (lapBiases[lidx + 1] - lapBiases[lidx]) * (0.5 * (1 - Math.cos(Math.PI * lu)));
+    const wave = 0.5 * Math.sin(2 * Math.PI * 2 * frac + p1)
+      + 0.3 * Math.sin(2 * Math.PI * 5 * frac + p2)
+      + 0.45 * Math.max(-1.2, Math.min(1.2, lBias));
+    drift = 0.92 * drift + rng.gauss(0, 0.15);
+    const factor = 1 + cfg.speedVar * (0.7 * wave + 0.3 * Math.max(-1.5, Math.min(1.5, drift)));
+    rawSpd.push(Math.max(0.5, cfg.avgSpeedMps * factor));
+  }
+  let rawDist = 0;
+  for (let i = 1; i < n; i++) rawDist += 0.5 * (rawSpd[i - 1] + rawSpd[i]) * (times[i] - times[i - 1]);
+  const scale = cfg.distanceM / rawDist;
+  const speeds = rawSpd.map(v => v * scale);
+
+  const sSchedule = [0];
+  for (let i = 1; i < n; i++) sSchedule.push(sSchedule[i - 1] + 0.5 * (speeds[i - 1] + speeds[i]) * (times[i] - times[i - 1]));
+  sSchedule[n - 1] = cfg.distanceM;
+
+  // 若启用了操场每圈差异，做一次弧长对齐，保证外道偏移后的真实地面长度与目标距离一致
+  let geoScale = 1.0;
+  if (sampler.hasLapVariation) {
+    let geoLen = 0;
+    let prev = sampler.sample(0);
+    for (let i = 1; i < n; i++) {
+      const cur = sampler.sample(sSchedule[i]);
+      geoLen += haversineM(prev[0], prev[1], cur[0], cur[1]);
+      prev = cur;
+    }
+    if (geoLen > 1) geoScale = cfg.distanceM / geoLen;
+  }
+
+  const [sportId] = SPORT_ENUMS[cfg.sport] || [1, 0];
+  const isCycling = sportId === 2;
+  const points = [];
+  let hrCurr = cfg.hrStart, jE = 0, jN = 0;
+  const altPhase = rng.rand() * Math.PI * 2;
+
+  for (let i = 0; i < n; i++) {
+    const dtSeg = i > 0 ? (times[i] - times[i - 1]) : 0;
+    const cumDist = sSchedule[i];
+    const frac = cumDist / cfg.distanceM;
+    let [lat, lon] = sampler.sample(cumDist * geoScale);
+    if (cfg.gpsJitterM > 0) {
+      jE = 0.85 * jE + rng.gauss(0, cfg.gpsJitterM * 0.45);
+      jN = 0.85 * jN + rng.gauss(0, cfg.gpsJitterM * 0.45);
+      [lat, lon] = enuToLatLon(lat, lon, jE, jN);
+    }
+    const alt = cfg.baseAlt + cfg.elevAmp * Math.sin(2 * Math.PI * 2 * frac + altPhase)
+      + 0.3 * cfg.elevAmp * Math.cos(2 * Math.PI * 4.6 * frac);
+    const warmup = 1 - Math.exp(-times[i] / 95);
+    const spdDelta = (speeds[i] - cfg.avgSpeedMps) / Math.max(0.5, cfg.avgSpeedMps);
+    const hrGoal = cfg.hrStart + (cfg.hrTarget - cfg.hrStart) * warmup + 18 * spdDelta + 6 * frac;
+    const alpha = i > 0 ? Math.min(1, Math.max(0.05, dtSeg / 12)) : 1;
+    hrCurr = (1 - alpha) * hrCurr + alpha * hrGoal + (i > 0 ? rng.gauss(0, 0.35) : 0);
+    const hr = Math.max(45, Math.min(cfg.hrMax, Math.round(hrCurr)));
+    const cadRaw = cfg.cadence * (1 + 0.15 * spdDelta) + rng.gauss(0, 0.8);
+    const cadFit = Math.max(0, Math.min(254, Math.round(isCycling ? cadRaw : cadRaw / 2)));
+
+    points.push({
+      timeMs: cfg.startTimeMs + times[i] * 1000,
+      elapsedS: times[i],
+      lat, lon,
+      altitudeM: alt,
+      distanceM: cumDist,
+      speedMps: speeds[i],
+      hr,
+      cadFit
+    });
+  }
+  return points;
+}
+
+function computeElevChanges(alts, threshold = 0.3) {
+  if (alts.length < 2) return [0, 0];
+  let asc = 0, desc = 0, ref = alts[0];
+  for (let i = 1; i < alts.length; i++) {
+    const d = alts[i] - ref;
+    if (d >= threshold) { asc += d; ref = alts[i]; }
+    else if (d <= -threshold) { desc += -d; ref = alts[i]; }
+  }
+  return [Math.round(asc), Math.round(desc)];
+}
+
+function estimateKcal(sport, weightKg, distM, durS) {
+  const [sid] = SPORT_ENUMS[sport] || [1, 0];
+  const km = distM / 1000;
+  let k = weightKg * km * 1.036;
+  if (sid === 2) k = weightKg * (durS / 3600) * 7.5;
+  else if (sid === 11) k = weightKg * km * 0.72;
+  else if (sid !== 1) k = weightKg * (durS / 3600) * 6.0;
+  return Math.max(1, Math.min(65534, Math.round(k)));
+}
+
+function splitLaps(points, lapDistM) {
+  if (lapDistM <= 0 || points.length < 2) return [points];
+  const laps = [];
+  let start = 0, mark = lapDistM;
+  for (let i = 1; i < points.length; i++) {
+    if (points[i].distanceM >= mark - 1e-6) {
+      laps.push(points.slice(start, i + 1));
+      start = i;
+      while (mark <= points[i].distanceM + 1e-6) mark += lapDistM;
+    }
+  }
+  if (start < points.length - 1) laps.push(points.slice(start));
+  return laps.length ? laps : [points];
+}
+
+// FIT 2.0 二进制编码器
+class FitEncoderJS {
+  constructor(protocolVersion = 0x20, profileVersion = 21178) {
+    this.protocolVersion = protocolVersion;
+    this.profileVersion = profileVersion;
+    this.chunks = [];
+    this.totalBodyLen = 0;
+    this.defined = new Map();
+  }
+  _push(u8) { this.chunks.push(u8); this.totalBodyLen += u8.length; }
+
+  writeMessage(localNum, globalNum, schema, values) {
+    const resolved = schema.map(([fnum, btype, customSize]) => {
+      const info = BASE_TYPES[btype];
+      return { fnum, btype, size: customSize || info.size, tid: info.id, invalid: info.invalid };
+    });
+    const sig = globalNum + "|" + resolved.map(f => `${f.fnum}:${f.size}:${f.tid}`).join(",");
+    if (this.defined.get(localNum) !== sig) {
+      const defBuf = new Uint8Array(6 + resolved.length * 3);
+      const dv = new DataView(defBuf.buffer);
+      defBuf[0] = 0x40 | (localNum & 0x0F);
+      defBuf[1] = 0x00;
+      defBuf[2] = 0x00; // little endian
+      dv.setUint16(3, globalNum, true);
+      defBuf[5] = resolved.length;
+      let off = 6;
+      for (const f of resolved) {
+        defBuf[off++] = f.fnum & 0xFF;
+        defBuf[off++] = f.size & 0xFF;
+        defBuf[off++] = f.tid & 0xFF;
+      }
+      this._push(defBuf);
+      this.defined.set(localNum, sig);
+    }
+
+    const msgSize = 1 + resolved.reduce((s, f) => s + f.size, 0);
+    const buf = new Uint8Array(msgSize);
+    const dv = new DataView(buf.buffer);
+    buf[0] = localNum & 0x0F;
+    let off = 1;
+    for (const f of resolved) {
+      const rawVal = values[f.fnum];
+      if (f.btype === "string") {
+        const strBytes = new TextEncoder().encode(rawVal == null ? "" : String(rawVal));
+        const copyLen = Math.min(strBytes.length, f.size - 1);
+        buf.set(strBytes.subarray(0, copyLen), off);
+        off += f.size;
+        continue;
+      }
+      const v = rawVal == null ? f.invalid : rawVal;
+      if (f.btype === "enum" || f.btype === "uint8") dv.setUint8(off, v & 0xFF);
+      else if (f.btype === "sint8") dv.setInt8(off, v);
+      else if (f.btype === "sint16") dv.setInt16(off, v, true);
+      else if (f.btype === "uint16") dv.setUint16(off, v & 0xFFFF, true);
+      else if (f.btype === "sint32") dv.setInt32(off, v | 0, true);
+      else if (f.btype === "uint32" || f.btype === "uint32z") dv.setUint32(off, v >>> 0, true);
+      off += f.size;
+    }
+    this._push(buf);
+  }
+
+  toUint8Array() {
+    const out = new Uint8Array(14 + this.totalBodyLen + 2);
+    const dv = new DataView(out.buffer);
+    out[0] = 14;
+    out[1] = this.protocolVersion;
+    dv.setUint16(2, this.profileVersion, true);
+    dv.setUint32(4, this.totalBodyLen >>> 0, true);
+    out[8] = 0x2E; out[9] = 0x46; out[10] = 0x49; out[11] = 0x54; // ".FIT"
+    dv.setUint16(12, fitCrc16(out, 0, 12), true);
+    let off = 14;
+    for (const c of this.chunks) { out.set(c, off); off += c.length; }
+    dv.setUint16(off, fitCrc16(out, 0, off), true);
+    return out;
+  }
+}
+
+function toFitTs(ms) { return Math.max(0, Math.round((ms - FIT_EPOCH_MS) / 1000)); }
+function degToSemi(deg) { return Math.max(-0x7FFFFFFE, Math.min(0x7FFFFFFE, Math.round(deg * SEMICIRCLES_PER_DEGREE))); }
+function encAlt(m, enh) { const r = Math.round((m + 500) * 5); return Math.max(0, Math.min(enh ? 0xFFFFFFFE : 0xFFFE, r)); }
+function encSpd(v, enh) { const r = Math.round(v * 1000); return Math.max(0, Math.min(enh ? 0xFFFFFFFE : 0xFFFE, r)); }
+
+function buildFitUint8Array(points, cfg) {
+  const enc = new FitEncoderJS(0x20, 21178);
+  const [sportId, subSportId] = SPORT_ENUMS[cfg.sport] || [1, 0];
+  const startTs = toFitTs(points[0].timeMs);
+  const endTs = toFitTs(points[points.length - 1].timeMs);
+  const totalDurS = (points[points.length - 1].timeMs - points[0].timeMs) / 1000;
+  const tzOffsetSec = -new Date(points[points.length - 1].timeMs).getTimezoneOffset() * 60;
+
+  enc.writeMessage(0, 0, [
+    [0, "enum"], [1, "uint16"], [2, "uint16"], [3, "uint32z"], [4, "uint32"], [8, "string", 16]
+  ], { 0: 4, 1: 255, 2: 1, 3: 100001, 4: startTs, 8: "FitMapStudio" });
+
+  enc.writeMessage(1, 49, [[0, "uint16"], [1, "uint8"]], { 0: 100, 1: 1 });
+
+  enc.writeMessage(2, 23, [
+    [253, "uint32"], [0, "uint8"], [2, "uint16"], [3, "uint32z"], [4, "uint16"], [5, "uint16"]
+  ], { 253: startTs, 0: 0, 2: 255, 3: 100001, 4: 1, 5: 100 });
+
+  const eventSchema = [[253, "uint32"], [0, "enum"], [1, "enum"], [3, "uint32"], [4, "uint8"]];
+  enc.writeMessage(3, 21, eventSchema, { 253: startTs, 0: 0, 1: 0, 3: 0, 4: 0 });
+
+  const recSchema = [
+    [253, "uint32"], [0, "sint32"], [1, "sint32"], [5, "uint32"],
+    [2, "uint16"], [78, "uint32"], [6, "uint16"], [73, "uint32"], [3, "uint8"], [4, "uint8"]
+  ];
+  for (const p of points) {
+    enc.writeMessage(4, 20, recSchema, {
+      253: toFitTs(p.timeMs),
+      0: degToSemi(p.lat),
+      1: degToSemi(p.lon),
+      5: Math.round(p.distanceM * 100),
+      2: encAlt(p.altitudeM, false),
+      78: encAlt(p.altitudeM, true),
+      6: encSpd(p.speedMps, false),
+      73: encSpd(p.speedMps, true),
+      3: p.hr,
+      4: p.cadFit
+    });
+  }
+
+  enc.writeMessage(3, 21, eventSchema, { 253: endTs, 0: 0, 1: 4, 3: 0, 4: 0 });
+
+  const laps = splitLaps(points, cfg.lapDistM);
+  const lapSchema = [
+    [254, "uint16"], [253, "uint32"], [0, "enum"], [1, "enum"], [2, "uint32"],
+    [3, "sint32"], [4, "sint32"], [5, "sint32"], [6, "sint32"],
+    [7, "uint32"], [8, "uint32"], [9, "uint32"], [11, "uint16"],
+    [13, "uint16"], [14, "uint16"], [110, "uint32"], [111, "uint32"],
+    [15, "uint8"], [16, "uint8"], [17, "uint8"], [18, "uint8"],
+    [21, "uint16"], [22, "uint16"], [24, "enum"], [25, "enum"], [39, "enum"],
+    [42, "uint16"], [43, "uint16"], [62, "uint16"],
+    [112, "uint32"], [113, "uint32"], [114, "uint32"]
+  ];
+  laps.forEach((lp, idx) => {
+    const s = lp[0], e = lp[lp.length - 1];
+    const dur = Math.max(0.001, (e.timeMs - s.timeMs) / 1000);
+    const dist = Math.max(0, e.distanceM - s.distanceM);
+    const avgSpd = dist / dur;
+    const maxSpd = Math.max(...lp.map(p => p.speedMps));
+    const hrs = lp.map(p => p.hr), cads = lp.map(p => p.cadFit), alts = lp.map(p => p.altitudeM);
+    const [asc, desc] = computeElevChanges(alts);
+    const avgAlt = alts.reduce((a, b) => a + b, 0) / alts.length;
+    const minAlt = Math.min(...alts), maxAlt = Math.max(...alts);
+    const trigger = (idx === laps.length - 1 && (cfg.lapDistM <= 0 || dist < cfg.lapDistM * 0.98)) ? 7 : 2;
+    enc.writeMessage(5, 19, lapSchema, {
+      254: idx, 253: toFitTs(e.timeMs), 0: 9, 1: 1, 2: toFitTs(s.timeMs),
+      3: degToSemi(s.lat), 4: degToSemi(s.lon), 5: degToSemi(e.lat), 6: degToSemi(e.lon),
+      7: Math.round(dur * 1000), 8: Math.round(dur * 1000), 9: Math.round(dist * 100),
+      11: estimateKcal(cfg.sport, cfg.weightKg, dist, dur),
+      13: encSpd(avgSpd, false), 14: encSpd(maxSpd, false),
+      110: encSpd(avgSpd, true), 111: encSpd(maxSpd, true),
+      15: Math.round(hrs.reduce((a, b) => a + b, 0) / hrs.length), 16: Math.max(...hrs),
+      17: Math.round(cads.reduce((a, b) => a + b, 0) / cads.length), 18: Math.max(...cads),
+      21: asc, 22: desc, 24: trigger, 25: sportId, 39: subSportId,
+      42: encAlt(avgAlt, false), 43: encAlt(maxAlt, false), 62: encAlt(minAlt, false),
+      112: encAlt(avgAlt, true), 113: encAlt(minAlt, true), 114: encAlt(maxAlt, true)
+    });
+  });
+
+  const totDist = points[points.length - 1].distanceM;
+  const avgSpd = totDist / Math.max(0.001, totalDurS);
+  const maxSpd = Math.max(...points.map(p => p.speedMps));
+  const hrs = points.map(p => p.hr), cads = points.map(p => p.cadFit), alts = points.map(p => p.altitudeM);
+  const lats = points.map(p => p.lat), lons = points.map(p => p.lon);
+  const [totAsc, totDesc] = computeElevChanges(alts);
+  const avgAlt = alts.reduce((a, b) => a + b, 0) / alts.length;
+  const minAlt = Math.min(...alts), maxAlt = Math.max(...alts);
+
+  enc.writeMessage(6, 18, [
+    [254, "uint16"], [253, "uint32"], [0, "enum"], [1, "enum"], [2, "uint32"],
+    [3, "sint32"], [4, "sint32"], [5, "enum"], [6, "enum"],
+    [7, "uint32"], [8, "uint32"], [9, "uint32"], [11, "uint16"],
+    [14, "uint16"], [15, "uint16"], [124, "uint32"], [125, "uint32"],
+    [16, "uint8"], [17, "uint8"], [18, "uint8"], [19, "uint8"],
+    [22, "uint16"], [23, "uint16"], [25, "uint16"], [26, "uint16"], [28, "enum"],
+    [29, "sint32"], [30, "sint32"], [31, "sint32"], [32, "sint32"],
+    [49, "uint16"], [50, "uint16"], [71, "uint16"],
+    [126, "uint32"], [127, "uint32"], [128, "uint32"]
+  ], {
+    254: 0, 253: endTs, 0: 9, 1: 1, 2: startTs,
+    3: degToSemi(points[0].lat), 4: degToSemi(points[0].lon), 5: sportId, 6: subSportId,
+    7: Math.round(totalDurS * 1000), 8: Math.round(totalDurS * 1000), 9: Math.round(totDist * 100),
+    11: estimateKcal(cfg.sport, cfg.weightKg, totDist, totalDurS),
+    14: encSpd(avgSpd, false), 15: encSpd(maxSpd, false),
+    124: encSpd(avgSpd, true), 125: encSpd(maxSpd, true),
+    16: Math.round(hrs.reduce((a, b) => a + b, 0) / hrs.length), 17: Math.max(...hrs),
+    18: Math.round(cads.reduce((a, b) => a + b, 0) / cads.length), 19: Math.max(...cads),
+    22: totAsc, 23: totDesc, 25: 0, 26: laps.length, 28: 0,
+    29: degToSemi(Math.max(...lats)), 30: degToSemi(Math.max(...lons)),
+    31: degToSemi(Math.min(...lats)), 32: degToSemi(Math.min(...lons)),
+    49: encAlt(avgAlt, false), 50: encAlt(maxAlt, false), 71: encAlt(minAlt, false),
+    126: encAlt(avgAlt, true), 127: encAlt(minAlt, true), 128: encAlt(maxAlt, true)
+  });
+
+  enc.writeMessage(7, 34, [
+    [253, "uint32"], [0, "uint32"], [1, "uint16"], [2, "enum"], [3, "enum"], [4, "enum"], [5, "uint32"]
+  ], { 253: endTs, 0: Math.round(totalDurS * 1000), 1: 1, 2: 0, 3: 26, 4: 1, 5: endTs + tzOffsetSec });
+
+  return enc.toUint8Array();
+}
+
+// 轻量 FIT 解码器（支持拖拽导入 .fit 文件预览）
+function decodeFitUint8Array(bytes) {
+  if (bytes.length < 14 || bytes[8] !== 0x2E || bytes[9] !== 0x46 || bytes[10] !== 0x49 || bytes[11] !== 0x54) {
+    throw new Error("不是有效的 .FIT 文件");
+  }
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const hdrSize = bytes[0];
+  const dataSize = dv.getUint32(4, true);
+  const end = Math.min(hdrSize + dataSize, bytes.length);
+  const fileCrcActual = bytes.length >= end + 2 ? dv.getUint16(end, true) : null;
+  const crcOk = fileCrcActual !== null && (
+    fileCrcActual === fitCrc16(bytes, hdrSize, end) || fileCrcActual === fitCrc16(bytes, 0, end)
+  );
+
+  let pos = hdrSize;
+  const defs = {};
+  const records = [];
+  let lastTs = 0;
+
+  function readVal(btype, fsize, le) {
+    if (btype === 0x07) return new TextDecoder().decode(bytes.subarray(pos, pos + fsize)).split("\0")[0];
+    if (fsize === 1) {
+      if (btype === 0x01) { const v = dv.getInt8(pos); return v === 0x7F ? null : v; }
+      const v = dv.getUint8(pos); return v === 0xFF ? null : v;
+    }
+    if (fsize === 2) {
+      if (btype === 0x83) { const v = dv.getInt16(pos, le); return v === 0x7FFF ? null : v; }
+      const v = dv.getUint16(pos, le); return v === 0xFFFF ? null : v;
+    }
+    if (fsize === 4) {
+      if (btype === 0x85) { const v = dv.getInt32(pos, le); return v === 0x7FFFFFFF ? null : v; }
+      if (btype === 0x86 || btype === 0x8C) { const v = dv.getUint32(pos, le); return v === 0xFFFFFFFF ? null : v; }
+      if (btype === 0x88) return dv.getFloat32(pos, le);
+    }
+    return null;
+  }
+
+  while (pos < end) {
+    const hdr = bytes[pos++];
+    if (hdr & 0x40 && !(hdr & 0x80)) {
+      const hasDev = !!(hdr & 0x20);
+      const lnum = hdr & 0x0F;
+      const arch = bytes[pos + 1];
+      const le = arch === 0;
+      const gnum = dv.getUint16(pos + 2, le);
+      const nf = bytes[pos + 4];
+      pos += 5;
+      const fields = [];
+      for (let i = 0; i < nf; i++) {
+        fields.push([bytes[pos], bytes[pos + 1], bytes[pos + 2]]);
+        pos += 3;
+      }
+      let devSkip = 0;
+      if (hasDev) {
+        const nd = bytes[pos++];
+        for (let i = 0; i < nd; i++) { devSkip += bytes[pos + 1]; pos += 3; }
+      }
+      defs[lnum] = { le, gnum, fields, devSkip };
+    } else {
+      const compressed = !!(hdr & 0x80);
+      const lnum = compressed ? ((hdr >> 5) & 0x03) : (hdr & 0x0F);
+      const def = defs[lnum];
+      if (!def) break;
+      const obj = {};
+      if (compressed) {
+        const toff = hdr & 0x1F;
+        lastTs = (toff >= (lastTs & 0x1F)) ? ((lastTs & ~0x1F) + toff) : ((lastTs & ~0x1F) + toff + 0x20);
+        obj[253] = lastTs;
+      }
+      for (const [fnum, fsize, btype] of def.fields) {
+        const val = readVal(btype, fsize, def.le);
+        pos += fsize;
+        if (val !== null) obj[fnum] = val;
+      }
+      pos += def.devSkip;
+      if (obj[253] != null) lastTs = obj[253];
+      if (def.gnum === 20 && obj[0] != null && obj[1] != null) {
+        records.push({
+          timeMs: FIT_EPOCH_MS + (obj[253] || lastTs) * 1000,
+          lat: obj[0] / SEMICIRCLES_PER_DEGREE,
+          lon: obj[1] / SEMICIRCLES_PER_DEGREE,
+          altitudeM: obj[78] != null ? (obj[78] / 5 - 500) : (obj[2] != null ? (obj[2] / 5 - 500) : 0),
+          distanceM: obj[5] != null ? obj[5] / 100 : 0,
+          speedMps: obj[73] != null ? obj[73] / 1000 : (obj[6] != null ? obj[6] / 1000 : 0),
+          hr: obj[3] || 0,
+          cadFit: obj[4] || 0
+        });
+      }
+    }
+  }
+  return { crcOk, records };
+}
+
+function buildGpxString(points, name = "FIT Map Studio Track") {
+  const esc = s => String(s).replace(/[<>&"]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]));
+  const trkpts = points.map(p =>
+    `      <trkpt lat="${p.lat.toFixed(6)}" lon="${p.lon.toFixed(6)}"><ele>${p.altitudeM.toFixed(1)}</ele><time>${new Date(p.timeMs).toISOString()}</time></trkpt>`
+  ).join("\n");
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="FIT Map Studio" xmlns="http://www.topografix.com/GPX/1/1">\n  <trk>\n    <name>${esc(name)}</name>\n    <trkseg>\n${trkpts}\n    </trkseg>\n  </trk>\n</gpx>\n`;
+}
+// === FIT_CORE_END ===
+
+// =============================================================================
+// UI & Map Controller
+// =============================================================================
+const state = {
+  mode: "track", // track | waypoints | line
+  basemap: "gaode_sat",
+  waypoints: [
+    [39.904200, 116.407400],
+    [39.905200, 116.407400],
+    [39.905200, 116.408800],
+    [39.904200, 116.408800]
+  ],
+  points: [],
+  laps: [],
+  importedPts: null,
+  draggingHandle: null
+};
+
+let map = null, tileLayer = null, labelLayer = null;
+let routePolyline = null, baseGuidePolyline = null, importedPolyline = null;
+let centerMarker = null, rotateMarker = null, hoverMarker = null;
+let wpMarkers = [];
+
+const $ = id => document.getElementById(id);
+
+function showToast(msg) {
+  const el = $("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => el.classList.remove("show"), 2600);
+}
+
+function isGcjBasemap() {
+  return state.basemap === "gaode_sat" || state.basemap === "gaode_vec";
+}
+function toMapLatLng(wLat, wLon) {
+  return isGcjBasemap() ? wgs84ToGcj02(wLat, wLon) : [wLat, wLon];
+}
+function fromMapLatLng(mLat, mLon) {
+  return isGcjBasemap() ? gcj02ToWgs84(mLat, mLon) : [mLat, mLon];
+}
+
+function readConfig() {
+  const dtStr = $("startTime").value;
+  const startTimeMs = dtStr ? new Date(dtStr).getTime() : Date.now();
+  return {
+    sport: $("sportType").value,
+    startTimeMs: isNaN(startTimeMs) ? Date.now() : startTimeMs,
+    distanceM: Math.max(100, (parseFloat($("distanceKm").value) || 5) * 1000),
+    avgSpeedMps: parsePaceToMps($("paceStr").value),
+    speedVar: (parseFloat($("speedVar").value) || 0) / 100,
+    intervalSec: Math.max(1, parseInt($("intervalSec").value, 10) || 1),
+    lapDistM: Math.max(0, parseFloat($("lapDistM").value) || 0),
+    hrStart: parseInt($("hrStart").value, 10) || 88,
+    hrTarget: parseInt($("hrTarget").value, 10) || 152,
+    hrMax: parseInt($("hrMax").value, 10) || 178,
+    cadence: parseInt($("cadenceVal").value, 10) || 170,
+    weightKg: parseFloat($("weightKg").value) || 65,
+    baseAlt: parseFloat($("baseAlt").value) || 30,
+    elevAmp: parseFloat($("elevAmp").value) || 1.5,
+    gpsJitterM: Math.max(0, parseFloat($("gpsJitter").value) || 0),
+    seed: parseInt($("seedVal").value, 10) || 42
+  };
+}
+
+function buildActiveSampler(cfg) {
+  const lat = parseFloat($("trackLat").value) || 39.904200;
+  const lon = parseFloat($("trackLon").value) || 116.407400;
+  if (state.mode === "track") {
+    return createOvalTrackSampler(
+      lat, lon,
+      parseFloat($("trackStraight").value) || 84.39,
+      parseFloat($("trackRadius").value) || 36.80,
+      parseFloat($("trackHeading").value) || 0,
+      $("trackClockwise").checked,
+      parseFloat($("trackLapVar").value) || 0,
+      cfg.seed
+    );
+  }
+  if (state.mode === "waypoints") {
+    if (state.waypoints.length < 2) {
+      return createOvalTrackSampler(lat, lon, 84.39, 36.80, 0, false);
+    }
+    return createPolylineSampler(state.waypoints, $("wpLoop").checked, $("wpOutBack").checked);
+  }
+  return createLineSampler(
+    lat, lon,
+    parseFloat($("lineBearing").value) || 0,
+    cfg.distanceM,
+    $("lineOutBack").checked
+  );
+}
+
+function fmtPace(mps) {
+  if (!mps || mps <= 0) return "-";
+  const sec = 1000 / mps;
+  const m = Math.floor(sec / 60), s = Math.round(sec % 60);
+  return s === 60 ? `${m + 1}'00"/km` : `${m}'${String(s).padStart(2, "0")}"/km`;
+}
+
+function fmtDur(sec) {
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = Math.round(sec % 60);
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}分${String(s).padStart(2, "0")}秒`;
+}
+
+function recomputeAndRender() {
+  const cfg = readConfig();
+  const sampler = buildActiveSampler(cfg);
+  $("routeLenLabel").textContent = state.mode === "line"
+    ? `路线 ${(cfg.distanceM / 1000).toFixed(2)} km`
+    : `单圈 ${sampler.lapLengthM.toFixed(1)} m`;
+
+  state.points = simulateActivity(sampler, cfg);
+  state.laps = splitLaps(state.points, cfg.lapDistM);
+
+  updateStatsAndLaps(cfg);
+  renderTelemetryChart();
+  renderMapLayers(sampler, cfg);
+}
+
+function updateStatsAndLaps(cfg) {
+  const pts = state.points;
+  if (pts.length < 2) return;
+  const totDist = pts[pts.length - 1].distanceM;
+  const totDur = (pts[pts.length - 1].timeMs - pts[0].timeMs) / 1000;
+  const avgSpd = totDist / Math.max(1, totDur);
+  const avgHr = Math.round(pts.reduce((a, p) => a + p.hr, 0) / pts.length);
+  const avgCad = Math.round(pts.reduce((a, p) => a + p.cadFit, 0) / pts.length);
+  const isCycling = cfg.sport === "cycling";
+  const [asc] = computeElevChanges(pts.map(p => p.altitudeM));
+
+  $("stDist").textContent = `${(totDist / 1000).toFixed(2)} km`;
+  $("stTime").textContent = fmtDur(totDur);
+  $("stPace").textContent = isCycling ? `${(avgSpd * 3.6).toFixed(1)} km/h` : fmtPace(avgSpd);
+  $("stHr").textContent = `${avgHr} bpm`;
+  $("stCad").textContent = isCycling ? `${avgCad} rpm` : `${avgCad * 2} spm`;
+  $("stAsc").textContent = `${asc} m`;
+  $("stPts").textContent = `${pts.length}`;
+
+  const tbody = $("lapTbody");
+  tbody.innerHTML = state.laps.map((lp, idx) => {
+    const d = lp[lp.length - 1].distanceM - lp[0].distanceM;
+    const dur = Math.max(1, (lp[lp.length - 1].timeMs - lp[0].timeMs) / 1000);
+    const hr = Math.round(lp.reduce((a, p) => a + p.hr, 0) / lp.length);
+    return `<tr><td>#${idx + 1}</td><td>${(d / 1000).toFixed(2)}k</td><td>${fmtDur(dur)}</td><td>${fmtPace(d / dur)}</td><td>${hr}</td></tr>`;
+  }).join("");
+}
+
+function renderTelemetryChart() {
+  const svg = $("telemetrySvg");
+  const pts = state.points;
+  if (pts.length < 2) { svg.innerHTML = ""; return; }
+  const W = 800, H = 155, padL = 10, padR = 10, padT = 12, padB = 18;
+  const innerW = W - padL - padR, innerH = H - padT - padB;
+  const maxDist = pts[pts.length - 1].distanceM || 1;
+
+  // 下采样到最多 240 点用于流畅 SVG 渲染
+  const step = Math.max(1, Math.floor(pts.length / 240));
+  const sub = [];
+  for (let i = 0; i < pts.length; i += step) sub.push(pts[i]);
+  if (sub[sub.length - 1] !== pts[pts.length - 1]) sub.push(pts[pts.length - 1]);
+
+  function makePath(vals, minV, maxV) {
+    const span = Math.max(1e-6, maxV - minV);
+    return sub.map((p, i) => {
+      const x = padL + (p.distanceM / maxDist) * innerW;
+      const y = padT + innerH - ((vals[i] - minV) / span) * innerH;
+      return `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
+    }).join(" ");
+  }
+
+  const spds = sub.map(p => p.speedMps);
+  const hrs = sub.map(p => p.hr);
+  const alts = sub.map(p => p.altitudeM);
+  const minS = Math.min(...spds) * 0.92, maxS = Math.max(...spds) * 1.08;
+  const minH = Math.min(...hrs) - 6, maxH = Math.max(...hrs) + 6;
+  const minA = Math.min(...alts) - 2, maxA = Math.max(...alts) + 2;
+
+  const altPath = makePath(alts, minA, maxA);
+  const altArea = `${altPath} L${(padL + innerW).toFixed(1)},${(padT + innerH).toFixed(1)} L${padL},${(padT + innerH).toFixed(1)} Z`;
+
+  // 网格线
+  let grid = "";
+  for (let i = 1; i <= 3; i++) {
+    const y = padT + (innerH * i) / 4;
+    grid += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#1e293b" stroke-dasharray="3,3" />`;
+  }
+
+  svg.innerHTML = `
+    ${grid}
+    <path d="${altArea}" fill="rgba(34,197,94,0.12)" />
+    <path d="${altPath}" fill="none" stroke="#22c55e" stroke-width="1.6" />
+    <path d="${makePath(spds, minS, maxS)}" fill="none" stroke="#38bdf8" stroke-width="1.8" />
+    <path d="${makePath(hrs, minH, maxH)}" fill="none" stroke="#f43f5e" stroke-width="1.8" />
+    <line id="chartCursor" x1="-10" y1="${padT}" x2="-10" y2="${padT + innerH}" stroke="#fbbf24" stroke-width="1.5" stroke-dasharray="3,2" />
+    <text x="${padL + 4}" y="${H - 4}" fill="#64748b" font-size="10">0.0 km</text>
+    <text x="${W - padR - 46}" y="${H - 4}" fill="#64748b" font-size="10">${(maxDist / 1000).toFixed(2)} km</text>
+  `;
+}
+
+// =============================================================================
+// Leaflet Map Initialization & Interaction
+// =============================================================================
+function setBasemap(key) {
+  state.basemap = key;
+  $("crsBadge").textContent = isGcjBasemap() ? "显示: GCJ-02 自动对齐" : "显示: WGS-84 原生";
+  if (!map || !window.L) return;
+  if (tileLayer) map.removeLayer(tileLayer);
+  if (labelLayer) { map.removeLayer(labelLayer); labelLayer = null; }
+
+  if (key === "gaode_sat") {
+    tileLayer = L.tileLayer("https://webst0{s}.is.autonavi.com/appmaptile?style=6&x={x}&y={y}&z={z}", {
+      subdomains: "1234", maxNativeZoom: 18, maxZoom: 20, attribution: "高德卫星"
+    }).addTo(map);
+    labelLayer = L.tileLayer("https://webst0{s}.is.autonavi.com/appmaptile?style=8&x={x}&y={y}&z={z}", {
+      subdomains: "1234", maxNativeZoom: 18, maxZoom: 20, opacity: 0.85
+    }).addTo(map);
+  } else if (key === "gaode_vec") {
+    tileLayer = L.tileLayer("https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}", {
+      subdomains: "1234", maxNativeZoom: 18, maxZoom: 20, attribution: "高德地图"
+    }).addTo(map);
+  } else if (key === "esri_sat") {
+    tileLayer = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+      maxNativeZoom: 18, maxZoom: 20, attribution: "Esri World Imagery"
+    }).addTo(map);
+  } else {
+    tileLayer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxNativeZoom: 19, maxZoom: 20, attribution: "© OpenStreetMap"
+    }).addTo(map);
+  }
+  recomputeAndRender();
+}
+
+function clearHandles() {
+  if (!map) return;
+  if (centerMarker) { map.removeLayer(centerMarker); centerMarker = null; }
+  if (rotateMarker) { map.removeLayer(rotateMarker); rotateMarker = null; }
+  wpMarkers.forEach(m => map.removeLayer(m));
+  wpMarkers = [];
+}
+
+function renderMapLayers(sampler, cfg) {
+  if (!map || !window.L) return;
+
+  // 1. 模拟轨迹折线（保留充足顶点，放大时可清晰看到每圈之间的细微差异）
+  const step = Math.max(1, Math.floor(state.points.length / 2200));
+  const latlngs = [];
+  for (let i = 0; i < state.points.length; i += step) {
+    latlngs.push(toMapLatLng(state.points[i].lat, state.points[i].lon));
+  }
+  const lastP = state.points[state.points.length - 1];
+  if (lastP) latlngs.push(toMapLatLng(lastP.lat, lastP.lon));
+
+  if (!routePolyline) {
+    routePolyline = L.polyline(latlngs, { color: "#38bdf8", weight: 2.2, opacity: 0.78 }).addTo(map);
+  } else {
+    routePolyline.setLatLngs(latlngs);
+  }
+
+  // 2. 导入的参考轨迹（随底图切换自动重投影）
+  if (state.importedPts && state.importedPts.length >= 2) {
+    const impLL = state.importedPts.map(p => toMapLatLng(p[0], p[1]));
+    if (!importedPolyline) {
+      importedPolyline = L.polyline(impLL, { color: "#a855f7", weight: 2.5, opacity: 0.7 }).addTo(map);
+    } else {
+      importedPolyline.setLatLngs(impLL);
+    }
+  }
+
+  // 3. 标准几何引导线（操场标准基准轮廓或路径点折线）
+  const guidePts = [];
+  if (state.mode === "track") {
+    for (let i = 0; i <= 80; i++) {
+      const [gLat, gLon] = (sampler.sampleGuide || sampler.sample)((sampler.lapLengthM * i) / 80);
+      guidePts.push(toMapLatLng(gLat, gLon));
+    }
+  } else if (state.mode === "waypoints" && state.waypoints.length >= 2) {
+    state.waypoints.forEach(p => guidePts.push(toMapLatLng(p[0], p[1])));
+    if ($("wpLoop").checked) guidePts.push(toMapLatLng(state.waypoints[0][0], state.waypoints[0][1]));
+  }
+  if (!baseGuidePolyline) {
+    baseGuidePolyline = L.polyline(guidePts, { color: "#f59e0b", weight: 1.8, dashArray: "6,5", opacity: 0.85 }).addTo(map);
+  } else {
+    baseGuidePolyline.setLatLngs(guidePts);
+  }
+
+  // 4. 可拖拽手柄（拖拽期间保留当前被拖拽的 Marker，防止 Leaflet 中断拖拽手势）
+  const cLat = parseFloat($("trackLat").value) || 39.904200;
+  const cLon = parseFloat($("trackLon").value) || 116.407400;
+
+  if (state.mode === "track" || state.mode === "line") {
+    if (wpMarkers.length) { wpMarkers.forEach(m => map.removeLayer(m)); wpMarkers = []; }
+
+    const heading = state.mode === "track" ? (parseFloat($("trackHeading").value) || 0) : (parseFloat($("lineBearing").value) || 0);
+    const armM = state.mode === "track"
+      ? ((parseFloat($("trackStraight").value) || 84.39) / 2 + (parseFloat($("trackRadius").value) || 36.8) + 18)
+      : Math.min(350, cfg.distanceM * 0.2);
+    const [rLat, rLon] = enuToLatLon(cLat, cLon, armM * Math.sin(heading * Math.PI / 180), armM * Math.cos(heading * Math.PI / 180));
+
+    if (!centerMarker) {
+      const centerIcon = L.divIcon({ className: "", html: '<div class="handle-center"></div>', iconSize: [18, 18], iconAnchor: [9, 9] });
+      centerMarker = L.marker(toMapLatLng(cLat, cLon), { draggable: true, icon: centerIcon }).addTo(map);
+      centerMarker.on("dragstart", () => { state.draggingHandle = "center"; });
+      centerMarker.on("dragend", () => { state.draggingHandle = null; recomputeAndRender(); });
+      centerMarker.on("drag", e => {
+        const ll = e.target.getLatLng();
+        const [wLat, wLon] = fromMapLatLng(ll.lat, ll.lng);
+        $("trackLat").value = wLat.toFixed(6);
+        $("trackLon").value = wLon.toFixed(6);
+        recomputeAndRender();
+      });
+    } else if (state.draggingHandle !== "center") {
+      centerMarker.setLatLng(toMapLatLng(cLat, cLon));
+    }
+
+    if (!rotateMarker) {
+      const rotIcon = L.divIcon({ className: "", html: '<div class="handle-rotate">↻</div>', iconSize: [20, 20], iconAnchor: [10, 10] });
+      rotateMarker = L.marker(toMapLatLng(rLat, rLon), { draggable: true, icon: rotIcon }).addTo(map);
+      rotateMarker.on("dragstart", () => { state.draggingHandle = "rotate"; });
+      rotateMarker.on("dragend", () => { state.draggingHandle = null; recomputeAndRender(); });
+      rotateMarker.on("drag", e => {
+        const curLat = parseFloat($("trackLat").value) || 39.904200;
+        const curLon = parseFloat($("trackLon").value) || 116.407400;
+        const ll = e.target.getLatLng();
+        const [wLat, wLon] = fromMapLatLng(ll.lat, ll.lng);
+        const [east, north] = latLonToEnu(curLat, curLon, wLat, wLon);
+        const deg = Math.round((Math.atan2(east, north) * 180 / Math.PI + 360) % 360);
+        if (state.mode === "track") {
+          $("trackHeading").value = deg;
+          $("headingVal").textContent = `${deg}°`;
+        } else {
+          $("lineBearing").value = deg;
+          $("lineBearingVal").textContent = `${deg}°`;
+        }
+        recomputeAndRender();
+      });
+    } else if (state.draggingHandle !== "rotate") {
+      rotateMarker.setLatLng(toMapLatLng(rLat, rLon));
+    }
+  } else if (state.mode === "waypoints") {
+    if (centerMarker) { map.removeLayer(centerMarker); centerMarker = null; }
+    if (rotateMarker) { map.removeLayer(rotateMarker); rotateMarker = null; }
+
+    if (wpMarkers.length !== state.waypoints.length) {
+      wpMarkers.forEach(m => map.removeLayer(m));
+      wpMarkers = [];
+      state.waypoints.forEach((wp, idx) => {
+        const icon = L.divIcon({ className: "", html: `<div class="handle-wp">${idx + 1}</div>`, iconSize: [16, 16], iconAnchor: [8, 8] });
+        const m = L.marker(toMapLatLng(wp[0], wp[1]), { draggable: true, icon }).addTo(map);
+        m.on("dragstart", () => { state.draggingHandle = `wp_${idx}`; });
+        m.on("dragend", () => { state.draggingHandle = null; recomputeAndRender(); });
+        m.on("drag", e => {
+          const ll = e.target.getLatLng();
+          state.waypoints[idx] = fromMapLatLng(ll.lat, ll.lng);
+          recomputeAndRender();
+        });
+        m.on("contextmenu", () => {
+          state.waypoints.splice(idx, 1);
+          recomputeAndRender();
+        });
+        wpMarkers.push(m);
+      });
+    } else {
+      state.waypoints.forEach((wp, idx) => {
+        if (state.draggingHandle !== `wp_${idx}`) {
+          wpMarkers[idx].setLatLng(toMapLatLng(wp[0], wp[1]));
+        }
+      });
+    }
+  }
+}
+
+function fitToRoute() {
+  if (!map || !routePolyline) return;
+  const b = routePolyline.getBounds();
+  if (b.isValid()) map.fitBounds(b, { padding: [45, 45], maxZoom: 18 });
+}
+
+function initMap() {
+  const initLat = parseFloat($("trackLat").value) || 39.904200;
+  const initLon = parseFloat($("trackLon").value) || 116.407400;
+  map = L.map("map", { zoomControl: true, maxZoom: 20 }).setView(toMapLatLng(initLat, initLon), 17);
+  setBasemap(state.basemap);
+
+  map.on("mousemove", e => {
+    const [wLat, wLon] = fromMapLatLng(e.latlng.lat, e.latlng.lng);
+    $("coordPill").textContent = `WGS-84: ${wLat.toFixed(6)}, ${wLon.toFixed(6)}`;
+  });
+
+  map.on("click", e => {
+    const [wLat, wLon] = fromMapLatLng(e.latlng.lat, e.latlng.lng);
+    if (state.mode === "waypoints") {
+      state.waypoints.push([wLat, wLon]);
+      recomputeAndRender();
+    } else {
+      $("trackLat").value = wLat.toFixed(6);
+      $("trackLon").value = wLon.toFixed(6);
+      recomputeAndRender();
+    }
+  });
+
+  recomputeAndRender();
+  fitToRoute();
+}
+
+// 动态加载 Leaflet（国内优先 BootCDN -> jsDelivr -> unpkg）
+function loadLeafletWithFallback() {
+  const sources = [
+    {
+      css: "https://cdn.bootcdn.net/ajax/libs/leaflet/1.9.4/leaflet.min.css",
+      js:  "https://cdn.bootcdn.net/ajax/libs/leaflet/1.9.4/leaflet.min.js"
+    },
+    {
+      css: "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css",
+      js:  "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
+    },
+    {
+      css: "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css",
+      js:  "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    }
+  ];
+  let idx = 0;
+  function tryNext() {
+    if (idx >= sources.length) {
+      $("offlineBanner").classList.remove("hidden");
+      recomputeAndRender();
+      return;
+    }
+    const src = sources[idx++];
+    const link = document.createElement("link");
+    link.rel = "stylesheet"; link.href = src.css;
+    document.head.appendChild(link);
+    const script = document.createElement("script");
+    script.src = src.js;
+    script.onload = () => { if (window.L) initMap(); else tryNext(); };
+    script.onerror = () => tryNext();
+    document.head.appendChild(script);
+  }
+  tryNext();
+}
+
+// =============================================================================
+// Import & Export Handlers
+// =============================================================================
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function handleImportFile(file) {
+  const name = file.name.toLowerCase();
+  try {
+    let pts = [];
+    let summary = "";
+    if (name.endsWith(".fit")) {
+      const buf = new Uint8Array(await file.arrayBuffer());
+      const res = decodeFitUint8Array(buf);
+      pts = res.records.map(r => [r.lat, r.lon]);
+      summary = `已解析 FIT: ${file.name} (${res.records.length} 点, CRC=${res.crcOk ? "OK" : "FAIL"})`;
+    } else if (name.endsWith(".gpx")) {
+      const txt = await file.text();
+      const xml = new DOMParser().parseFromString(txt, "application/xml");
+      pts = Array.from(xml.querySelectorAll("trkpt, rtept, wpt"))
+        .map(el => [parseFloat(el.getAttribute("lat")), parseFloat(el.getAttribute("lon"))])
+        .filter(([a, b]) => !isNaN(a) && !isNaN(b));
+      summary = `已解析 GPX: ${file.name} (${pts.length} 点)`;
+    } else if (name.endsWith(".json")) {
+      const obj = JSON.parse(await file.text());
+      const arr = Array.isArray(obj) ? obj : (obj.waypoints || []);
+      pts = arr.map(p => [Number(p[0]), Number(p[1])]).filter(([a, b]) => !isNaN(a) && !isNaN(b));
+      summary = `已解析 JSON: ${file.name} (${pts.length} 点)`;
+    } else {
+      const txt = await file.text();
+      pts = txt.split(/\r?\n/).map(line => line.split(",").map(Number)).filter(r => r.length >= 2 && !isNaN(r[0]) && !isNaN(r[1])).map(r => [r[0], r[1]]);
+      summary = `已解析 CSV: ${file.name} (${pts.length} 点)`;
+    }
+    if (pts.length < 2) throw new Error("文件中有效经纬度点少于 2 个");
+
+    // 若点数过多则等距稀疏到 40 个可编辑控制点，同时完整轨迹仍可作参考
+    const maxCtrl = 40;
+    const ctrl = [];
+    const stride = Math.max(1, Math.floor(pts.length / maxCtrl));
+    for (let i = 0; i < pts.length; i += stride) ctrl.push(pts[i]);
+    if (ctrl[ctrl.length - 1] !== pts[pts.length - 1]) ctrl.push(pts[pts.length - 1]);
+
+    state.waypoints = ctrl;
+    state.importedPts = pts;
+    switchMode("waypoints");
+    $("importedInfo").textContent = summary + `；已抽稀为 ${ctrl.length} 个可拖拽控制点（紫色为原始导入轨迹）。`;
+    $("importedInfo").classList.remove("hidden");
+    fitToRoute();
+    showToast(summary);
+  } catch (err) {
+    showToast("导入失败: " + err.message);
+  }
+}
+
+function switchMode(mode) {
+  state.mode = mode;
+  document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.mode === mode));
+  $("modeTrackPanel").classList.toggle("hidden", mode !== "track");
+  $("modeWaypointsPanel").classList.toggle("hidden", mode !== "waypoints");
+  $("modeLinePanel").classList.toggle("hidden", mode !== "line");
+  recomputeAndRender();
+}
+
+function buildPythonCliCommand() {
+  const cfg = readConfig();
+  const iso = new Date(cfg.startTimeMs - new Date(cfg.startTimeMs).getTimezoneOffset() * 60000).toISOString().slice(0, 19);
+  const parts = [
+    "python fit_generator.py",
+    `-o output_${cfg.sport}.fit`,
+    `--sport ${cfg.sport}`,
+    `--route ${state.mode}`,
+    `--distance ${Math.round(cfg.distanceM)}`,
+    `--pace ${$("paceStr").value.trim() || "5:30"}`,
+    `--interval ${cfg.intervalSec}`,
+    `--lap-distance ${Math.round(cfg.lapDistM)}`,
+    `--hr-start ${cfg.hrStart} --hr-target ${cfg.hrTarget} --hr-max ${cfg.hrMax}`,
+    `--cadence ${cfg.cadence} --altitude ${cfg.baseAlt} --elev-amp ${cfg.elevAmp}`,
+    `--gps-jitter ${cfg.gpsJitterM} --seed ${cfg.seed}`,
+    `--start-time ${iso}`
+  ];
+  if (state.mode === "track") {
+    parts.push(`--lat ${$("trackLat").value} --lon ${$("trackLon").value} --heading ${$("trackHeading").value}`);
+    parts.push(`--straight ${$("trackStraight").value} --radius ${$("trackRadius").value} --lap-variation ${$("trackLapVar").value}`);
+    if ($("trackClockwise").checked) parts.push("--clockwise");
+  } else if (state.mode === "line") {
+    parts.push(`--lat ${$("trackLat").value} --lon ${$("trackLon").value} --heading ${$("lineBearing").value}`);
+    if ($("lineOutBack").checked) parts.push("--out-and-back");
+  } else {
+    const wpStr = state.waypoints.map(p => `${p[0].toFixed(6)},${p[1].toFixed(6)}`).join(";");
+    parts.push(`--waypoints "${wpStr}"`);
+    if (!$("wpLoop").checked) parts.push("--no-loop");
+    if ($("wpOutBack").checked) parts.push("--out-and-back");
+  }
+  return parts.join(" ");
+}
+
+// =============================================================================
+// Bind Events & Boot
+// =============================================================================
+(function boot() {
+  // 初始化本地开始时间
+  const now = new Date();
+  const localIso = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
+  $("startTime").value = localIso;
+
+  document.querySelectorAll(".tab-btn").forEach(btn => {
+    btn.addEventListener("click", () => switchMode(btn.dataset.mode));
+  });
+
+  const liveInputs = [
+    "trackLat", "trackLon", "trackHeading", "trackStraight", "trackRadius", "trackLapVar", "trackClockwise",
+    "wpLoop", "wpOutBack", "lineBearing", "lineOutBack",
+    "sportType", "startTime", "distanceKm", "paceStr", "intervalSec", "lapDistM",
+    "speedVar", "hrStart", "hrTarget", "hrMax", "cadenceVal", "weightKg", "seedVal",
+    "baseAlt", "elevAmp", "gpsJitter"
+  ];
+  liveInputs.forEach(id => {
+    $(id).addEventListener("input", () => {
+      $("headingVal").textContent = `${$("trackHeading").value}°`;
+      $("lapVarVal").textContent = `${parseFloat($("trackLapVar").value).toFixed(1)} m`;
+      $("lineBearingVal").textContent = `${$("lineBearing").value}°`;
+      $("varVal").textContent = `${$("speedVar").value}%`;
+      $("cadLabel").textContent = $("sportType").value === "cycling" ? "踏频 (rpm)" : "步频 (spm)";
+      recomputeAndRender();
+    });
+  });
+
+  $("btnRandSeed").addEventListener("click", e => {
+    e.preventDefault();
+    $("seedVal").value = Math.floor(1 + Math.random() * 99999);
+    recomputeAndRender();
+  });
+
+  $("basemapSelect").addEventListener("change", e => setBasemap(e.target.value));
+  $("btnFitBounds").addEventListener("click", fitToRoute);
+  $("btnJump").addEventListener("click", () => {
+    const raw = $("jumpInput").value.trim().replace("，", ",");
+    const [a, b] = raw.split(/[\s,]+/).map(Number);
+    if (isNaN(a) || isNaN(b)) { showToast("请输入有效的 纬度,经度"); return; }
+    $("trackLat").value = a.toFixed(6);
+    $("trackLon").value = b.toFixed(6);
+    recomputeAndRender();
+    if (map) map.setView(toMapLatLng(a, b), 17);
+  });
+
+  $("btnWpUndo").addEventListener("click", () => { state.waypoints.pop(); recomputeAndRender(); });
+  $("btnWpClear").addEventListener("click", () => { state.waypoints = []; recomputeAndRender(); });
+  $("btnWpFromTrack").addEventListener("click", () => {
+    const s = createOvalTrackSampler(
+      parseFloat($("trackLat").value) || 39.904200,
+      parseFloat($("trackLon").value) || 116.407400,
+      parseFloat($("trackStraight").value) || 84.39,
+      parseFloat($("trackRadius").value) || 36.8,
+      parseFloat($("trackHeading").value) || 0,
+      $("trackClockwise").checked,
+      0,
+      42
+    );
+    state.waypoints = [];
+    for (let i = 0; i < 16; i++) state.waypoints.push(s.sample((s.lapLengthM * i) / 16));
+    recomputeAndRender();
+  });
+
+  $("btnDownloadFit").addEventListener("click", () => {
+    const cfg = readConfig();
+    const bytes = buildFitUint8Array(state.points, cfg);
+    const stamp = new Date(cfg.startTimeMs).toISOString().slice(0, 10);
+    downloadBlob(new Blob([bytes], { type: "application/octet-stream" }), `${cfg.sport}_${(cfg.distanceM/1000).toFixed(1)}km_${stamp}.fit`);
+    showToast(`已生成并下载标准 FIT 2.0 (${bytes.length} 字节)`);
+  });
+
+  $("btnDownloadGpx").addEventListener("click", () => {
+    const cfg = readConfig();
+    const gpx = buildGpxString(state.points, `${cfg.sport}_${(cfg.distanceM/1000).toFixed(1)}km`);
+    downloadBlob(new Blob([gpx], { type: "application/gpx+xml" }), `${cfg.sport}_${(cfg.distanceM/1000).toFixed(1)}km.gpx`);
+    showToast("已导出 GPX 轨迹文件");
+  });
+
+  $("btnExportJson").addEventListener("click", () => {
+    const pts = state.mode === "waypoints" ? state.waypoints : state.points.filter((_, i) => i % 10 === 0).map(p => [Number(p.lat.toFixed(6)), Number(p.lon.toFixed(6))]);
+    downloadBlob(new Blob([JSON.stringify({ crs: "WGS-84", waypoints: pts }, null, 2)], { type: "application/json" }), "waypoints.json");
+    showToast(`已导出 ${pts.length} 个 WGS-84 路径点`);
+  });
+
+  $("btnCopyCli").addEventListener("click", async () => {
+    const cmd = buildPythonCliCommand();
+    try { await navigator.clipboard.writeText(cmd); showToast("已复制 fit_generator.py 命令行！"); }
+    catch { prompt("复制以下命令运行 fit_generator.py：", cmd); }
+  });
+
+  $("fileInput").addEventListener("change", e => {
+    if (e.target.files && e.target.files[0]) handleImportFile(e.target.files[0]);
+    e.target.value = "";
+  });
+
+  // 拖拽文件到地图区导入
+  const wrap = $("mapWrap");
+  wrap.addEventListener("dragover", e => { e.preventDefault(); $("dropOverlay").classList.add("show"); });
+  wrap.addEventListener("dragleave", e => { if (e.target === $("dropOverlay")) $("dropOverlay").classList.remove("show"); });
+  wrap.addEventListener("drop", e => {
+    e.preventDefault(); $("dropOverlay").classList.remove("show");
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) handleImportFile(e.dataTransfer.files[0]);
+  });
+
+  // 曲线悬停与地图联动光标
+  $("telemetrySvg").addEventListener("mousemove", e => {
+    const pts = state.points;
+    if (pts.length < 2) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const frac = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const idx = Math.min(pts.length - 1, Math.round(frac * (pts.length - 1)));
+    const p = pts[idx];
+    const cursor = $("chartCursor");
+    if (cursor) {
+      const x = 10 + (p.distanceM / (pts[pts.length - 1].distanceM || 1)) * 780;
+      cursor.setAttribute("x1", x); cursor.setAttribute("x2", x);
+    }
+    $("hoverReadout").textContent =
+      `${(p.distanceM / 1000).toFixed(2)}km | ${fmtDur(p.elapsedS)} | ${fmtPace(p.speedMps)} | ♥${p.hr} | ▲${p.altitudeM.toFixed(1)}m`;
+
+    if (map && window.L) {
+      const ll = toMapLatLng(p.lat, p.lon);
+      if (!hoverMarker) {
+        hoverMarker = L.circleMarker(ll, { radius: 6, color: "#fff", weight: 2, fillColor: "#fbbf24", fillOpacity: 1 }).addTo(map);
+      } else {
+        hoverMarker.setLatLng(ll);
+      }
+    }
+  });
+
+  loadLeafletWithFallback();
+})();
+</script>
+</body>
+</html>

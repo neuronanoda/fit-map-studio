@@ -1,0 +1,10 @@
+{
+  "crs": "WGS-84",
+  "description": "Sample rectangular loop route near Beijing (WGS-84 coordinates)",
+  "waypoints": [
+    [39.904200, 116.407400],
+    [39.906200, 116.407400],
+    [39.906200, 116.410200],
+    [39.904200, 116.410200]
+  ]
+}
